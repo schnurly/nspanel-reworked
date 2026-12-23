@@ -81,6 +81,8 @@ The Nextion project also contains cardAlarm, cardEntities, cardThermo, cardMedia
 ## Getting started
 Installation and update of the panel are described step by step in [tasmota/README.md](tasmota/README.md).
 
+The connection to openHAB is described in [openhab/README.md](openhab/README.md).
+
 ## Configure pages
 All pages are defined in `tasmota/GenerateWidgetJson.py`. The script generates the content of `widget.be`.
 It contains two parts:
@@ -279,6 +281,7 @@ Use them in the Tasmota console, or by MQTT with `cmnd/<topic>/<command>`.
 | `tasmota/nspanel_logic.be` | the driver |
 | `tasmota/autoexec.be` | loads `widget.be` and the driver at startup |
 | `HMI/nspanel.HMI` | Nextion project with all pages |
+| `openhab/nspanel.js` | openHAB rules for the panel |
 
 > **Do not use these files on the panel:**
 > - `tasmota/widget.be` is an outdated configuration without swiping.
