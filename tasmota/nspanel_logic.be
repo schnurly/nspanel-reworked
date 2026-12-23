@@ -21,6 +21,7 @@ var componentTypeIntVar = 4
 var componentTypeHotspot = 5
 var componentTypeSlider = 6
 var componentTypePic = 7
+var componentTypeDimmer = 8 # slider whose value is exchanged via mqtt (popupLight.hBrightness / hTempSlider)
 
 
 var actionUsebackNav = 1 # for popup pages
@@ -72,6 +73,10 @@ class Nextion : Driver
     var ser
     var last_per
 	var url
+    var rx_rest             # incomplete slider message, completed with the next serial read
+    var slider_event        # slider event waiting to be published
+    var slider_published    # millis of the last published slider event
+    var slider_touched      # millis of the last slider movement on the panel
  
 
     def set_power()
@@ -231,6 +236,7 @@ class Nextion : Driver
         import string         
         dlog("change_page to " + str(pageId))
         _currentPageId = pageId
+        self.slider_touched = nil # a freshly loaded page always needs the slider value
         var pageToNav = widget[pageId][0] 
      
         self.sendnx(string.format("page %s",pageToNav))
@@ -273,6 +279,13 @@ class Nextion : Driver
             self.sendnx(string.format("vis %s,%s",compName,isVisible))     
         elif compType == componentTypePic            
             self.sendnx(string.format("vis %s,%s",compName,isVisible))            
+        elif compType == componentTypeDimmer
+            if compName == "hTempSlider"
+                # use the pictures of the brightness slider instead of the color temperature ones
+                self.sendnx("hTempSlider.pic=5")
+                self.sendnx("hTempSlider.pic1=4")
+            end
+            self.sendnx(string.format("vis %s,%s",compName,isVisible))
         end
     end
     def write_value_based_color_to_component(compName,value,mapping)       
@@ -311,6 +324,11 @@ class Nextion : Driver
             self.sendnx(string.format("%s.val=%s",compName,compValue)   )                  
         elif compType == componentTypePic                        
             self.sendnx(string.format("%s.pic=%s",compName,compValue)   )
+        elif compType == componentTypeDimmer
+            # do not move the slider while it is being used on the panel
+            if self.slider_touched == nil || tasmota.millis() - self.slider_touched > 2500
+                self.sendnx(string.format("%s.val=%d",compName,int(real(compValue))))
+            end
         end
     end
 
@@ -342,6 +360,60 @@ class Nextion : Driver
          
     end
         
+    # popupLight sends 55 BB [length] [length] event,buttonPress2,[entn],[slider],[value] [crc] [crc]
+    # [slider] is brightnessSlider (hBrightness, bottom) or colorTempSlider (hTempSlider, middle of the display)
+    # msg_list is sorted from newest to oldest, only the newest value is of interest
+    def handle_slider_messages(msg_list)
+        import string
+        for i:0..size(msg_list)-1
+            var msg = msg_list[i]
+            if size(msg) >= 4 && msg[0] == 0x55 && msg[1] == 0xBB && msg[2] > 3
+                var length = msg.get(2,2)
+                if size(msg) < length + 6
+                    if i == 0 && length <= 100
+                        self.rx_rest = msg
+                    end
+                else
+                    var parts = string.split(msg[4..length+3].asstring(),",")
+                    if size(parts) == 5 && parts[3] == "brightnessSlider"
+                        self.set_slider_value("hBrightness",int(parts[4]))
+                        return
+                    elif size(parts) == 5 && parts[3] == "colorTempSlider"
+                        self.set_slider_value("hTempSlider",int(parts[4]))
+                        return
+                    end
+                end
+            end
+        end
+    end
+
+    def set_slider_value(name,value)
+        import string
+        if isSleeping != 0
+            return
+        end
+        for comps:widget[_currentPageId][indexComponents]
+            if comps[1] == name && comps[2] == componentTypeDimmer
+                comps.setitem(4,str(value))
+                self.slider_touched = tasmota.millis()
+                self.slider_event = string.format("{\"pageId\":\"%s\", \"component\":\"%s\",\"value\":%d}",_currentPageId,comps[6],value)
+                return
+            end
+        end
+    end
+
+    # the slider fires on every movement, publish at most every 300ms, the last value is always published
+    def publish_slider_event()
+        if self.slider_event == nil
+            return
+        end
+        if self.slider_published == nil || tasmota.millis() - self.slider_published >= 300
+            self.slider_published = tasmota.millis()
+            tasmota.publish(mqtttopic + "/SLIDEREVENT",self.slider_event)
+            self.slider_event = nil
+        end
+    end
+
     def update_component_mqtt(pageId,name,value)     
         dlog("update_component_mqtt" + pageId + ";" + name + ";" + value)                    
         for comps:widget[pageId][indexComponents]   
@@ -410,6 +482,44 @@ class Nextion : Driver
     end
 
     
+    def show_notify_page()
+        self.set_display_wakeup()
+        if _currentPageId == "p1"
+            self.init_current_page()
+        else
+            widget["p1"].setitem(indexBackNam,_currentPageId)
+            self.change_page("p1")
+        end
+    end
+
+    def replace_text(text,search,replacement)
+        import string
+        var parts = string.split(text,search)
+        var result = ""
+        var i = 0
+        while i < size(parts)
+            if i > 0
+                result += replacement
+            end
+            result += parts[i]
+            i += 1
+        end
+        return result
+    end
+
+    # returns the text escaped for a nextion string, a line break is \r on the display
+    def get_notify_text(payload_json,name)
+        if !payload_json.contains(name)
+            return ""
+        end
+        var text = str(payload_json[name])
+        text = self.replace_text(text,"\\","\\\\")
+        text = self.replace_text(text,"\"","\\\"")
+        text = self.replace_text(text,"\r","")
+        text = self.replace_text(text,"\n","\\r")
+        return text
+    end
+
     def handle_mqtt_command(cmd, payload_json)
         dlog("handle_mqtt_command")
         var retVal = false
@@ -419,10 +529,16 @@ class Nextion : Driver
                 self.update_component_mqtt(payload_json["pageId"],comp[0],comp[1])  
             end  
             retVal = true   
-        elif cmd == "NotifyMessage"       
-            self.update_component_mqtt("p1","tHeading",payload_json["header"])
-            self.update_component_mqtt("p1","tText",payload_json["message"])
-            self.set_display_wakeup()            
+        elif cmd == "NotifyMessage"
+            self.update_component_mqtt("p1","tHeading",self.get_notify_text(payload_json,"header"))
+            self.update_component_mqtt("p1","tText",self.get_notify_text(payload_json,"message"))
+            if isSleeping != 0
+                # the display ignores everything except sleep=0 while sleeping and reloads its page afterwards
+                self.sendnx("sleep=0")
+                tasmota.set_timer(300, /-> self.show_notify_page())
+            else
+                self.show_notify_page()
+            end
             tasmota.cmd("buzzer 5,5,3")
             retVal = true   
         end    
@@ -479,6 +595,12 @@ class Nextion : Driver
         import string
         if self.ser.available() > 0
             var msg = self.ser.read()
+            if self.rx_rest != nil
+                if self.flash_mode != 1
+                    msg = self.rx_rest + msg
+                end
+                self.rx_rest = nil
+            end
             if size(msg) > 0
                 log(string.format("NXP: Received Raw = %s",str(msg)), 3)
                 if (self.flash_mode==1)
@@ -508,6 +630,7 @@ class Nextion : Driver
                     end
                 else
                     var msg_list = self.split_55(msg)
+                    self.handle_slider_messages(msg_list)
                     for i:0..size(msg_list)-1
                         msg = msg_list[i]
                         if size(msg) > 0
@@ -561,6 +684,7 @@ class Nextion : Driver
                 end
             end
         end
+        self.publish_slider_event()
     end      
     
     def set_display_sleep()
