@@ -482,6 +482,44 @@ class Nextion : Driver
     end
 
     
+    def show_notify_page()
+        self.set_display_wakeup()
+        if _currentPageId == "p1"
+            self.init_current_page()
+        else
+            widget["p1"].setitem(indexBackNam,_currentPageId)
+            self.change_page("p1")
+        end
+    end
+
+    def replace_text(text,search,replacement)
+        import string
+        var parts = string.split(text,search)
+        var result = ""
+        var i = 0
+        while i < size(parts)
+            if i > 0
+                result += replacement
+            end
+            result += parts[i]
+            i += 1
+        end
+        return result
+    end
+
+    # returns the text escaped for a nextion string, a line break is \r on the display
+    def get_notify_text(payload_json,name)
+        if !payload_json.contains(name)
+            return ""
+        end
+        var text = str(payload_json[name])
+        text = self.replace_text(text,"\\","\\\\")
+        text = self.replace_text(text,"\"","\\\"")
+        text = self.replace_text(text,"\r","")
+        text = self.replace_text(text,"\n","\\r")
+        return text
+    end
+
     def handle_mqtt_command(cmd, payload_json)
         dlog("handle_mqtt_command")
         var retVal = false
@@ -491,10 +529,16 @@ class Nextion : Driver
                 self.update_component_mqtt(payload_json["pageId"],comp[0],comp[1])  
             end  
             retVal = true   
-        elif cmd == "NotifyMessage"       
-            self.update_component_mqtt("p1","tHeading",payload_json["header"])
-            self.update_component_mqtt("p1","tText",payload_json["message"])
-            self.set_display_wakeup()            
+        elif cmd == "NotifyMessage"
+            self.update_component_mqtt("p1","tHeading",self.get_notify_text(payload_json,"header"))
+            self.update_component_mqtt("p1","tText",self.get_notify_text(payload_json,"message"))
+            if isSleeping != 0
+                # the display ignores everything except sleep=0 while sleeping and reloads its page afterwards
+                self.sendnx("sleep=0")
+                tasmota.set_timer(300, /-> self.show_notify_page())
+            else
+                self.show_notify_page()
+            end
             tasmota.cmd("buzzer 5,5,3")
             retVal = true   
         end    

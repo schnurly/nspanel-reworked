@@ -199,8 +199,8 @@ widget = {
             "2" :{"action":actionUsebackNav,"value" : "1"},
             "3" :{"value" : ""},
             "4" :{"value" : ""},
-            "5" :{"visible" : "true","value" :""},
-            "6" :{"visible" : "true","value" :""},
+            "5" :{"visible" : "true","mqttMappingName" : "tHeading","value" :""},
+            "6" :{"visible" : "true","mqttMappingName" : "tText","value" :""},
             "7" :{"visible" : "false","value" :"0"}
         }
     },    
