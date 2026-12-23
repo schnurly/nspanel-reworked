@@ -1,23 +1,65 @@
-# Nextion Berry Driver
+# Install and update the panel
 
-The autoexec.be loads the widget.be (panel configuration) and then the nspanel_logic.be "tasmota driver".
+The panel needs three files on the Tasmota device and a matching firmware on the display.
+Pages, MQTT messages and commands are described in the [main README](../README.md).
 
-## Installation
-- set `mqtttopic` and `mqtttopiccmnd` at the top of nspanel_logic.be to the topic of your panel
-- copy autoexec.be and nspanel_logic.be from this folder and **widget.be from the main folder** to the tasmota device
-- restart the device
+## First installation
 
-Do not use the widget.be in this folder. It is outdated (no swiping, no dimmer page).
+**1. Set the topic**
 
-The display needs a tft file built from ../HMI/nspanel.HMI with the Nextion Editor, flash it with `FlashNextion <url>`.
-Do not use ../HMI/nspanel.tft, it was not built from this project.
+Open `nspanel_logic.be` and enter the topic of your panel in the first lines:
 
-## Change the configuration
-- change your pages in GenerateWidgetJson.py
-- run `python GenerateWidgetJson.py` in this folder, it writes widget.json
-- write `var widget = ` followed by the content of widget.json to the widget.be in the main folder
-- copy widget.be to the tasmota device and restart it
+```
+var mqtttopic = "tele/tasmota_C851C0"
+var mqtttopiccmnd = "cmnd/tasmota_C851C0"
+```
 
-Do not change widget.be by hand, otherwise the change is lost with the next generation.
+**2. Copy the files to the Tasmota device**
 
-The attributes, mqtt messages and commands are described in the [README](../README.md) of the main folder.
+| File | From |
+| ---- | ---- |
+| `autoexec.be` | this folder |
+| `nspanel_logic.be` | this folder |
+| `widget.be` | **main folder**, not this folder |
+
+> The `widget.be` in this folder is outdated (no swiping, no dimmer).
+
+**3. Flash the display**
+
+Build a tft file from `../HMI/nspanel.HMI` with the Nextion Editor, put it on a web server and enter this in the Tasmota
+console:
+
+```
+FlashNextion http://<server>/nspanel.tft
+```
+
+> Do not flash `../HMI/nspanel.tft`, it was not built from this project.
+
+**4. Restart the device**
+
+`autoexec.be` first loads `widget.be` and then the driver. The panel starts with page `1`.
+
+## Change pages
+
+1. Change your pages in `GenerateWidgetJson.py`.
+2. Run the script in this folder, it writes `widget.json`:
+   ```
+   python GenerateWidgetJson.py
+   ```
+3. Open `widget.be` in the main folder and replace its content with `var widget = ` followed by the content of `widget.json`.
+4. Copy `widget.be` to the Tasmota device and restart it.
+
+> Do not change `widget.be` by hand, otherwise the change is lost with the next generation.
+
+## Update the driver
+
+Copy the new `nspanel_logic.be` to the Tasmota device and restart it. If `widget.be` was changed as well, copy both.
+
+## Something does not work?
+
+| Problem | Check |
+| ---- | ---- |
+| The panel does not react to MQTT | the topic in `nspanel_logic.be`, and that all values are sent as strings |
+| Swiping does nothing | the `widget.be` from the main folder is on the device |
+| Pages like cardSolar are missing | the tft file was built from `nspanel.HMI` |
+| A notification beeps but shows no text | `nspanel_logic.be` and `widget.be` are both up to date |

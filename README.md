@@ -1,108 +1,151 @@
-# Content
-- Ui Logic and chaining is handled in tasmota driver
-- Page cache in tasmota driver
-- Configurable swiping (left,up,right,down) for page change etc.. (replaces the former close buttons and hotspots)
-- Dimmer slider with mqtt feedback
-- Clock & Wifi Symbol
-- the state of physical buttons will be displayed at bottom as bars on every page 
+# NSPanel with Tasmota and MQTT
 
-## Cards
-cards based on joBr99/nspanel-lovelace-ui, contained in the HMI project
-- cardAlarm
-- cardEntities
-- cardGrid
-- cardThermo
-- cardMedia
-- cardQR
-- popupLight
-- popupShutter
-- popupFan
-- popupNotify
+Custom user interface for the Sonoff NSPanel. The display pages are drawn by Nextion, the logic runs directly on the panel
+in a Tasmota Berry driver, and your smart home (e.g. openHAB) only exchanges simple MQTT messages with it.
 
-New cards
-- cardSolar
-- cardWindow
-- popupVacuum
-- sysPopup
+[Demo video](https://youtu.be/geTI_2iE--Y)
 
-Only pages with a `widgetDefinition` in GenerateWidgetJson.py can be used by the driver. At the moment these are
-sysPopup, cardSolar, cardWindow, cardGrid, popupVacuum, popupLight and popupNotify.
-The other cards need a definition first.
+| Solar | Windows |
+| ---- | ---- |
+| ![cardSolar](doc-pics/card-solar.png) | ![cardWindow](doc-pics/card-window.png) |
+| **Vacuum cleaner** | **Settings** |
+| ![popupVacuum](doc-pics/popupVacuum.png) | ![sysPopup](doc-pics/sysPopup.png) |
 
-The screenshots below show an older version with close buttons, the current version is navigated by swiping.
+> The screenshots show an older version with close buttons. The current version is navigated by swiping.
 
-### SolarCard
-Show the current power flow from house to grid, battery and solar system
+**Content:**
+[Features](#features) |
+[How it works](#how-it-works) |
+[Pages](#pages-and-navigation) |
+[Getting started](#getting-started) |
+[Configure pages](#configure-pages) |
+[MQTT](#mqtt) |
+[Commands](#tasmota-commands) |
+[Files](#files)
 
-![screens-cardSolar](doc-pics/card-solar.png)
+## Features
+- Change pages by swiping left, right, up and down
+- Values are cached in the driver, a page shows the last known values immediately
+- Dimmer slider which sends and receives its value by MQTT
+- Notifications sent by MQTT
+- Clock and wifi symbol on every page
+- State of the two physical buttons as bars at the bottom of the page
 
+## How it works
 
-### WindowCard
-Shows the status of the house windows
+```mermaid
+flowchart LR
+    SH["Smart home<br/>e.g. openHAB"] <-->|MQTT| D["Tasmota driver<br/>nspanel_logic.be"]
+    C["Panel configuration<br/>widget.be"] --> D
+    B["Physical buttons"] --> D
+    D <-->|serial| N["Nextion display<br/>nspanel.HMI"]
+```
 
-![screens-cardWindow](doc-pics/card-window.png)
+1. The **display** contains the empty pages and reports touches and swipes.
+2. The **configuration** defines which pages exist, what they show and what happens on a touch.
+3. The **driver** connects both: it changes pages, fills in the values and talks to MQTT.
 
-### PopupVacuum
-Control Panel for Vacuum cleaner
+## Pages and navigation
 
-![screens-popupVacuum](doc-pics/popupVacuum.png)
+```mermaid
+flowchart LR
+    P1["1 Solar"] <--> P2["2 Windows"]
+    P2 <--> P3["3 Living room"]
+    P3 <--> P4["4 Vacuum cleaners"]
+    P4 <--> P1
+    P3 <-->|up / down| PD["3.dim Dimmer dining table"]
+    PD <-->|up / down| P31["3.1 Upper floor"]
+    P31 <-->|up / down| P32["3.2 Basement"]
+    P32 -->|up| P3
+    P4 -->|touch| V["pDobby, pKreacher, pWinky"]
+```
 
-### SysPopup
-Allows to change the brightness,timeout settings, and shows system informations
+- **Swipe left or right:** next or previous main page. From `3.1` and `3.2` this leads to `4` and `2`.
+- **Swipe down** on `1`, `2`, `3` and `4`: settings (page `0`). Swipe up closes them.
+- **Swipe up** on a vacuum cleaner or a notification (page `p1`): back to the previous page.
 
-![screens-sysPopup](doc-pics/sysPopup.png)
+| Nextion page | Used for | Page ids |
+| ---- | ---- | ---- |
+| cardSolar | power flow between house, grid, battery and solar system | `1` |
+| cardWindow | status of the windows | `2` |
+| cardGrid | up to six buttons | `3`, `3.1`, `3.2`, `4` |
+| popupLight | dimmer | `3.dim` |
+| popupVacuum | control of a vacuum cleaner | `pDobby`, `pKreacher`, `pWinky` |
+| popupNotify | notification | `p1` |
+| sysPopup | brightness, timeout and system information | `0` |
 
-### PopupLight (dimmer)
-Used as dimmer page, e.g. page `3.dim`: swipe up on the living room page `3`. The slider in the middle of the page
-(`hTempSlider`) sends its value by mqtt and is updated by mqtt, see [MQTT](#mqtt).
+The Nextion project also contains cardAlarm, cardEntities, cardThermo, cardMedia, cardQR, popupShutter and popupFan from
+[joBr99/nspanel-lovelace-ui](https://github.com/joBr99/nspanel-lovelace-ui). They can not be used yet, because they have no
+`widgetDefinition`.
 
-## Video
-[Demo](https://youtu.be/geTI_2iE--Y)
+## Getting started
+Installation and update of the panel are described step by step in [tasmota/README.md](tasmota/README.md).
 
-## Pictures
-![architecture-overview](docs/overview.png)
+## Configure pages
+All pages are defined in `tasmota/GenerateWidgetJson.py`. The script generates the content of `widget.be`.
+It contains two parts:
 
-![architecture-overview](docs/NSPanel.png)
+| Variable | Meaning | When to change |
+| ---- | ---- | ---- |
+| `widgetDefinition` | elements of a Nextion page with their ids | only if the HMI project was changed |
+| `widget` | your pages, based on a definition | for new pages, buttons, texts and MQTT names |
 
-![architecture-overview](docs/config.png)
+Both use the same numbers for the components: component `"5"` in `widget` belongs to component `"5"` in `widgetDefinition`.
 
-## Files
-| File | Description |
+### Example: a light button
+A button on cardGrid consists of the button (`"5"`) and its label (`"6"`):
+
+```python
+"5": {"visible" : "true", "action" : actionRaiseEvent, "mqttMappingName" : "Power_Light_Tisch",
+      "value" : "0", "mqttValueMapping" : {"ON":"1","OFF":"0"},
+      "valueBasedColor" : {"1":"65504","0":"65535"},
+      "valueBasedText" : {"1":symbolLightBulbOn,"0":symbolLightBulb}},
+"6": {"visible" : "true", "value" : "Esstisch"},
+```
+
+- A touch sends a `BUTTONEVENT` with the name `Power_Light_Tisch`.
+- Your smart home switches the light and sends the new state `ON` or `OFF` back with `UpdateContent`.
+- `ON` is mapped to `1`, and the button gets the color `65504` (yellow, RGB565) and the symbol for "on".
+
+### Attributes
+| Attribute | Description | Example |
+| ---- | ----------- | ------ |
+| page | name of the Nextion page | `"page" : "sysPopup"` |
+| backNav | only used internally for the return page | |
+| visible | defines whether the component is visible | `"visible" : "true"` |
+| value | start value, also used as cache. For page actions the id of the target page | `"value" : "0"` |
+| mqttMappingName | name of the component in MQTT messages | `"mqttMappingName" : "powerSolar"` |
+| mqttValueMapping | translates received MQTT values | `"mqttValueMapping" : {"ON":"1","OFF":"0"}` |
+| text | fixed text, for a button the text or symbol on it | `"text" : symbolRobotVacuum` |
+| valueBasedText | text depending on the value | `"valueBasedText" : {"1":symbolLightBulbOn,"0":symbolLightBulb}` |
+| valueBasedColor | color (RGB565) depending on the value | `"valueBasedColor" : {"1":"65504","0":"65535"}` |
+| action | what happens on a touch or swipe | `"action" : actionShowPage` |
+
+### Actions
+| Action | Description |
 | ---- | ----------- |
-| widget.be | current panel configuration, this is the file used on the panel |
-| tasmota/nspanel_logic.be | the tasmota driver |
-| tasmota/autoexec.be | loads widget.be and nspanel_logic.be |
-| tasmota/GenerateWidgetJson.py | source of the panel configuration, generates widget.json |
-| tasmota/widget.be | outdated configuration without swiping, do not use |
-| HMI/nspanel.HMI | Nextion project with all pages |
-| HMI/nspanel.tft | not built from the current nspanel.HMI (cardSolar etc. are missing), do not flash. Build a new one with the Nextion Editor |
+| actionShowPage | shows the page with the id in `value` |
+| actionShowPopup | like actionShowPage, but remembers the current page for the way back |
+| actionUsebackNav | goes back to the remembered page |
+| actionRaiseEvent | sends a `BUTTONEVENT` by MQTT |
 
-HMI/README.md and icon_mapping/README.md originate from joBr99/nspanel-lovelace-ui. The protocol and the ioBroker script
-described there are not supported by this driver.
+### Component types
+| Type | Description |
+| ---- | ----------- |
+| componentTypeSys | swipe direction |
+| componentTypeText | text |
+| componentTypeButton | button |
+| componentTypeStateButton | button with state |
+| componentTypeIntVar | integer variable of the page |
+| componentTypeHotspot | touch area |
+| componentTypeSlider | slider handled only by the display |
+| componentTypePic | picture, the value is the picture id |
+| componentTypeDimmer | slider of popupLight, the value is exchanged by MQTT |
 
-Installation: see [tasmota/README.md](tasmota/README.md)
+<details>
+<summary>Complete example: widgetDefinition of sysPopup and cardSolar</summary>
 
-## Tasmota Driver
-used driver: ./tasmota/nspanel_logic.be
-
-GenerateWidgetJson.py
-
-Mapping of pages is defined here, and generates a json map for the variable `widget` in widget.be.
-Variable widgetDefinition is the direct mapping to the hmi defined page elements, etc..
-Variable widget is the instance abstraction of the widgetDefinition. Both use the same `$internalID`.
-
-
-```
-widgetDefinition = {"$pageName"  : {
-           "components" : { "$internalID": ["$IDofNextionElement","$NameofNextionElement",$type] },
-           "syscomponents" : { "$internalID" : ["$IDofNextionElement","$NameofNextionElement",$type] }
-         }
-    }
-```
-
-The four swipe directions are defined like components, with the direction as id:
-
-```
+```python
 widgetDefinition = {
     "sysPopup"  : {
             "components" : {    "1": ["Left","SwipeLeft",componentTypeSys],
@@ -137,7 +180,15 @@ widgetDefinition = {
 }
 ```
 
-```
+Format: `"number": ["id of the Nextion element", "name of the Nextion element", type]`.
+`syscomponents` are filled by the driver itself (clock, wifi, no data).
+
+</details>
+
+<details>
+<summary>Complete example: the pages 0 (sysPopup) and 1 (cardSolar)</summary>
+
+```python
 widget = {
     "0" :{
         "page" : "sysPopup",
@@ -168,80 +219,71 @@ widget = {
 }
 ```
 
-The page ids are free to choose, e.g. `1`, `3.dim` or `pDobby`. The driver starts with page `1`.
+The driver starts with page `1`. The other page ids are free to choose.
 
-| Component type | Description |
-| ---- | ----------- |
-| componentTypeSys | swipe direction |
-| componentTypeText | text |
-| componentTypeButton | button |
-| componentTypeStateButton | button with state |
-| componentTypeIntVar | integer variable of the page |
-| componentTypeHotspot | touch area |
-| componentTypeSlider | slider handled only by the HMI |
-| componentTypePic | picture, value is the picture id |
-| componentTypeDimmer | slider of popupLight, value is exchanged via mqtt |
-
-| Item | Description | Syntax |
-| ---- | ----------- | ------ |
-| page | name of the used page definition for this instance | "page" : "sysPopup" |
-| backNav | only used internally for the return page | |
-| visible | true/false defines whether the component is visible | "visible" : "true" |
-| value | value for a val or txt of component , is also used as a cache | "value" :"0" |
-| mqttMappingName | name of the component represented in a mqtt message | "mqttMappingName" : "powerSolar" |
-| mqttValueMapping | hashtable for value, mapping for mqtt submitted values | "mqttValueMapping":{"ON":"1","OFF":"0"} |
-| text | set the txt attribute of a component [1] | "text": "1234txt" | 
-| valueBasedText | hashtable for value , set the txt attribute based on the value mapping | "valueBasedText":{"1":symbolLightBulbOn,"0":symbolLightBulb} |
-| valueBasedColor | hashtable for value , set the forecolor of component based on the value mapping | "valueBasedColor":{"1":"65504","0":"65535"} |
-| action | action for component, if nextion raises a touch or swipe event [2] | "action" : actionShowPage |
-
-[1]
-for a button component value is used for button.value and text for button.txt
-[2]
-| action | Description |
-| ---- | ----------- |
-| actionRaiseEvent | raises a mqtt message (BUTTONEVENT) |
-| actionShowPage | navigate to page, the page is defined in value |
-| actionShowPopup | navigate to page and stores the current page in backNav, the page is defined in value |
-| actionUsebackNav | navigate to the page stored in backNav |
+</details>
 
 ## MQTT
-The topic is set at the top of nspanel_logic.be (`mqtttopic` and `mqtttopiccmnd`, currently `tasmota_C851C0`) and has to be
-changed there for another panel. `<topic>` below stands for this name.
+`<topic>` is the name of the panel. It is set in the first lines of `nspanel_logic.be` (`mqtttopic` and `mqtttopiccmnd`,
+currently `tasmota_C851C0`).
 
 ### Messages to the panel
-`cmnd/<topic>/UpdateContent` sets values of one page. The names are the `mqttMappingName` of the components.
-All values have to be strings. Values of pages which are not shown are cached.
 
-```
+**Update values:** `cmnd/<topic>/UpdateContent`
+
+```json
 {"pageId":"1","components":[["powerSolar","2500"],["powerHouse","480"]]}
+```
+
+```json
 {"pageId":"3.dim","components":[["Dimmer_Light_Tisch","40"]]}
 ```
 
-`cmnd/<topic>/NotifyMessage` wakes up the display and beeps.
+- The names are the `mqttMappingName` of the components.
+- All values have to be strings, so `"40"` instead of `40`.
+- The page does not have to be visible, the value is shown the next time it is opened.
 
-```
-{"header":"Title","message":"Text"}
+**Show a notification:** `cmnd/<topic>/NotifyMessage`
+
+```json
+{"header":"Washing machine","message":"The laundry is ready.\nPlease empty the machine."}
 ```
 
-Known limitation: header and message are not displayed yet. The components of page `p1` have no `mqttMappingName`
-(`tHeading`, `tText`) and the driver does not change to page `p1`.
+- Wakes up the display, beeps and shows the text on page `p1`. Swipe up to go back.
+- `\n` starts a new line. The header can have up to 40 characters.
 
 ### Messages from the panel
-| Topic | Payload | Description |
-| ---- | ----------- | ------ |
-| tele/&lt;topic&gt;/PAGEEVENT | {"pageId":"3"} | page was changed |
-| tele/&lt;topic&gt;/BUTTONEVENT | {"pageId":"3", "component":"Power_Light_Tisch","event":"released"} | component with actionRaiseEvent, event is pressed or released |
-| tele/&lt;topic&gt;/SLIDEREVENT | {"pageId":"3.dim", "component":"Dimmer_Light_Tisch","value":40} | slider was moved, at most every 300ms, the last value is always sent |
-| tele/&lt;topic&gt;/DISPLAYEVENT | {"pageId":"1", "event":"sleep"} | display event, sleep or wakeup |
+| Topic | Sent when | Example |
+| ---- | ---- | ---- |
+| `tele/<topic>/BUTTONEVENT` | a component with actionRaiseEvent is touched, `event` is `pressed` or `released` | `{"pageId":"3", "component":"Power_Light_Tisch","event":"released"}` |
+| `tele/<topic>/SLIDEREVENT` | the dimmer is moved, at most every 300 ms, the last value is always sent | `{"pageId":"3.dim", "component":"Dimmer_Light_Tisch","value":40}` |
+| `tele/<topic>/PAGEEVENT` | the page changes | `{"pageId":"3"}` |
+| `tele/<topic>/DISPLAYEVENT` | the display goes to sleep or wakes up, `event` is `sleep` or `wakeup` | `{"pageId":"1", "event":"sleep"}` |
 
-### Tasmota commands
-Can be used in the tasmota console or with `cmnd/<topic>/<command>`.
+## Tasmota commands
+Use them in the Tasmota console, or by MQTT with `cmnd/<topic>/<command>`.
 
 | Command | Description |
 | ---- | ----------- |
-| GetDriverVersion | returns the version of the driver |
-| UpdateDriverVersion &lt;url&gt; | downloads nspanel_logic.be from the url and loads it |
-| UpdateWidgetVersion &lt;url&gt; | downloads a file as widget.json. autoexec.be does not use this file, so the configuration is not changed |
-| Nextion &lt;command&gt; | sends a command to the display |
-| FlashNextion &lt;url&gt; | flashes a tft file to the display, only http |
+| `GetDriverVersion` | returns the version of the driver |
+| `UpdateDriverVersion <url>` | downloads `nspanel_logic.be` and loads it |
+| `UpdateWidgetVersion <url>` | downloads a file as `widget.json`. It is not used by autoexec.be, so this does **not** change the pages |
+| `Nextion <command>` | sends a command to the display |
+| `FlashNextion <url>` | flashes a tft file to the display, only `http` |
+
+## Files
+| File | Description |
+| ---- | ----------- |
+| `widget.be` | current panel configuration, **this is the file for the panel** |
+| `tasmota/GenerateWidgetJson.py` | source of the configuration |
+| `tasmota/nspanel_logic.be` | the driver |
+| `tasmota/autoexec.be` | loads `widget.be` and the driver at startup |
+| `HMI/nspanel.HMI` | Nextion project with all pages |
+
+> **Do not use these files on the panel:**
+> - `tasmota/widget.be` is an outdated configuration without swiping.
+> - `HMI/nspanel.tft` was not built from the current `nspanel.HMI`, the own pages like cardSolar are missing. Build a new
+>   one with the Nextion Editor.
+
+`HMI/README.md` and `icon_mapping/README.md` come from joBr99/nspanel-lovelace-ui. The protocol and the ioBroker script
+described there do not work with this driver.
