@@ -6,6 +6,7 @@ componentTypeIntVar = 4
 componentTypeHotspot = 5
 componentTypeSlider = 6
 componentTypePic = 7
+componentTypeDimmer = 8
 
 actionUsebackNav = 1 # for popup pages
 actionShowPopup = 2
@@ -25,6 +26,8 @@ symbolFlash = ""
 symbolCloudQuestion = ""
 symbolPause = ""
 symbolHome = ""
+
+symbolBrightness = ""
 
 
 widgetDefinition = {
@@ -139,6 +142,24 @@ widgetDefinition = {
                             "2" : ["3","vaWifi",componentTypeIntVar]
                     }
     },   
+    "popupLight" :
+    {      
+       "components" : {                  
+                        "1": ["Left","SwipeLeft",componentTypeSys],
+                        "2": ["Up","SwipeUp",componentTypeSys],
+                        "3": ["Right","SwipeRight",componentTypeSys],
+                        "4": ["Down","SwipeDown",componentTypeSys],
+                        "5": ["3","tEntity",componentTypeText],
+                        "6": ["4","tIcon1",componentTypeText],
+                        "7": ["10","t4",componentTypeText],
+                        "8": ["9","t3",componentTypeText],
+                        "9": ["17","hTempSlider",componentTypeDimmer],
+                        "10": ["7","btOnOff1",componentTypeButton]
+                      },
+        "syscomponents" : { "1" : ["26","tTime",componentTypeText],
+                            "2" : ["28","vaWifi",componentTypeIntVar]
+                    }
+    },
     "popupNotify" :
     {      
        "components" : {                  
@@ -231,7 +252,7 @@ widget = {
         "page" : "cardGrid",
         "components": {      
            "1": {"action" : actionShowPage,"value" : "4"},
-           "2": {"action" : actionShowPage,"value" : "3.1"},
+           "2": {"action" : actionShowPage,"value" : "3.dim"},
            "3": {"action" : actionShowPage,"value" : "2"},
            "4": {"action" : actionShowPopup,"value" : "0"},    
            "5": {"action":actionRaiseEvent, "visible":"true","value":"0","mqttMappingName" : "Power_Light_Tisch","mqttValueMapping":{"ON":"1","OFF":"0"},"valueBasedText":{"1":symbolLightBulbOn,0:symbolLightBulb},"valueBasedColor":{"1":"65504","0":"65535"}},   
@@ -250,13 +271,28 @@ widget = {
         }         
         
     }, 
+    "3.dim": { 
+        "page" : "popupLight",
+        "components": {      
+           "1": {"value" : ""},
+           "2": {"action" : actionShowPage,"value" : "3.1"},
+           "3": {"value" : ""},
+           "4": {"action" : actionShowPage,"value" : "3"},
+           "5": {"visible" : "true","value" :"Esstisch"},
+           "6": {"visible" : "true","value" :symbolLightBulbOn},
+           "7": {"visible" : "true","value" :"Helligkeit"},
+           "8": {"visible" : "true","value" :symbolBrightness},
+           "9": {"visible" : "true","mqttMappingName" : "Dimmer_Light_Tisch","value" :"0"},
+           "10": {"visible" : "false","value" :""}
+        }
+    },
     "3.1": { 
         "page" : "cardGrid",
         "components": {      
            "1": {"action" : actionShowPage,"value" : "4"},
            "2": {"action" : actionShowPage,"value" : "3.2"},
            "3": {"action" : actionShowPage,"value" : "2"},
-           "4": {"action" : actionShowPage,"value" : "3"},    
+           "4": {"action" : actionShowPage,"value" : "3.dim"},    
            "5": {"action":actionRaiseEvent, "visible":"true","value":"0","mqttMappingName" : "Power_Light_Anja","mqttValueMapping":{"ON":"1","OFF":"0"},"valueBasedText":{"1":symbolLightBulbOn,"0":symbolLightBulb},"valueBasedColor":{"1":"65504","0":"65535"}},   
            "6": {"visible" : "true","value" :"Anja"},  
            "7": {"action":actionRaiseEvent, "visible":"true","value":"0","mqttMappingName" : "Power_Light_Benjamin","mqttValueMapping":{"ON":"1","OFF":"0"},"valueBasedText":{"1":symbolLightBulbOn,"0":symbolLightBulb},"valueBasedColor":{"1":"65504","0":"65535"}},   
@@ -303,8 +339,8 @@ widget = {
            "4": {"action" : actionShowPopup,"value" : "0"},                
            "5": {"action":actionShowPopup, "visible":"true","value":"pDobby","valueBasedColor":{"pDobby":"1304"},"text":symbolRobotVacuum},   
            "6": {"visible" : "true","value" :"Dobby"},  
-           "7": {"visible" : "false","value" :""}, 
-           "8": {"visible" : "false","value" :""},
+           "7": {"action":actionShowPopup, "visible":"true","value":"pKreacher","valueBasedColor":{"pKreacher":"1304"},"text":symbolRobotVacuum},   
+           "8": {"visible" : "true","value" :"Kreacher"},
            "9": {"action":actionShowPopup, "visible":"true","value":"pWinky","valueBasedColor":{"pWinky":"1304"},"text":symbolRobotVacuum},   
            "10": {"visible" : "true","value" :"Winky"},
            "11": {"visible" : "false","value" :""},   
@@ -328,9 +364,9 @@ widget = {
            "6": {"visible" : "true","value" :"Offline","mqttMappingName" : "Dobby_Status_Symbol", "valueBasedText":{"Returning":symbolHome,"Pause":symbolPause,"Charging":symbolFlash,"Cleaning":symbolBroom,"Offline":symbolCloudQuestion}},
            "7": {"visible" : "true","value" :"","mqttMappingName" : "Dobby_Status_Text"},   
            "8": {"visible" : "true","action":actionRaiseEvent,"mqttMappingName" : "Dobby_Clean_Alles","value" :""}, 
-           "9": {"visible" : "true","value" :"Alles"},   
-           "10": {"visible" : "true","action":actionRaiseEvent,"mqttMappingName" : "Dobby_Clean_Flur","value" :""}, 
-           "11": {"visible" : "true","value" :"Flur"},   
+           "9": {"visible" : "true","value" :"Saugen"},   
+           "10": {"visible" : "true","action":actionRaiseEvent,"mqttMappingName" : "Dobby_Clean_Alles_Wischen","value" :""}, 
+           "11": {"visible" : "true","value" :"Wischen"},   
            "12": {"visible" : "false","value" :""}, 
            "13": {"visible" : "false","value" :""},   
            "14": {"visible" : "true","action":actionRaiseEvent,"mqttMappingName" : "Dobby_Clean_Pause","value" :""}, 
@@ -358,6 +394,29 @@ widget = {
            "13": {"visible" : "false","value" :""},   
            "14": {"visible" : "true","action":actionRaiseEvent,"mqttMappingName" : "Winky_Clean_Pause","value" :""}, 
            "15": {"visible" : "true","action":actionRaiseEvent,"mqttMappingName" : "Winky_Clean_Dock","value" :""}                  
+        }                 
+    },
+    "pKreacher": { 
+        "page" : "popupVacuum",
+        "backNav" : "",
+        "components": {  
+           "1": { "action" : actionShowPage,"value" : "2"},
+           "2": { "action" : actionUsebackNav,"value" : "0"},
+           "3": { "action" : actionShowPage,"value" : "4"},
+           "4": {"value" : ""},           
+           "5": {"visible" : "true","value" :"Kreacher"},  
+           "6": {"visible" : "true","value" :"Offline","mqttMappingName" : "Kreacher_Status_Symbol", "valueBasedText":{"Returning":symbolHome,"Pause":symbolPause,"Charging":symbolFlash,"Cleaning":symbolBroom,"Offline":symbolCloudQuestion}},
+           "7": {"visible" : "true","value" :"","mqttMappingName" : "Kreacher_Status_Text"},   
+           "8": {"visible" : "true","action":actionRaiseEvent,"mqttMappingName" : "Kreacher_Clean_Alles","value" :""}, 
+           "9": {"visible" : "true","value" :"Alles"},   
+           "10": {"visible" : "true","action":actionRaiseEvent,"mqttMappingName" : "Kreacher_Clean_Flur","value" :""}, 
+           "11": {"visible" : "true","value" :"Flur"},   
+           "12": {"visible" : "false","value" :""}, 
+           "13": {"visible" : "false","value" :""},   
+           "14": {"visible" : "true","action":actionRaiseEvent,"mqttMappingName" : "Kreacher_Clean_Pause","value" :""}, 
+           "15": {"visible" : "true","action":actionRaiseEvent,"mqttMappingName" : "Kreacher_Clean_Dock","value" :""}   
+           
+    
         }                 
     }
  }
